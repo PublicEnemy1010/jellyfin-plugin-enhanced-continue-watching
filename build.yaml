@@ -1,7 +1,7 @@
 ---
 name: "Enhanced Continue Watching"
 guid: "7dac1912-44c9-485a-a7bd-df8abc1bc9d3"
-version: "2.2.0.0"
+version: "2.2.1.0"
 targetAbi: "12.0.0.0"
 framework: "net10.0"
 overview: "Continue Watching updates Jellyfin's default resume list to work like you expect it to"
@@ -15,7 +15,6 @@ artifacts:
 - "Jellyfin.Plugin.ContinueWatching.dll"
 - "Jellyfin.Plugin.HomeScreenSections.Client.dll"
 changelog: >
-  Continue Watching entries now survive an episode's file being replaced (a quality upgrade or a
-  move to another library folder) and keep their place in the row, and a replaced or duplicate
-  episode no longer brings a finished show back. A show split across library folders gets one entry.
-  Clients that sort the row by last-played date (Moonfin, Wholphin) now keep the server's order.
+  A finished show no longer comes back to Continue Watching when a second copy of an episode arrives
+  late during a big import, and never on an episode you have already watched. To make that possible,
+  a newly added episode is judged 30 minutes after it arrives, so it can take that long to appear.

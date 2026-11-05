@@ -31,6 +31,14 @@ public class EventListener(
     // id with the time they were added.
     private readonly ConcurrentDictionary<Guid, DateTime> pendingEpisodes = new();
 
+    // How long a new episode waits before it is judged. A show's new library folder (say its
+    // first stream copies) gets its own series item, which joins the show only after its own
+    // metadata refresh; during a big import that lags the episodes by many minutes, and until
+    // then a second copy of an episode looks like a new one.
+    private static readonly TimeSpan NewEpisodeSettleDelay = TimeSpan.FromMinutes(30);
+
+    private readonly CancellationTokenSource stopping = new();
+
     private DateTime nextPendingPruneUtc = DateTime.MinValue;
 
     public Task StartAsync(CancellationToken cancellationToken)
@@ -216,10 +224,26 @@ public class EventListener(
 
     private async Task HandleNewEpisode(Episode episode)
     {
+        try
+        {
+            await Task.Delay(NewEpisodeSettleDelay, stopping.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            // Shutting down; like a parked episode, it is not handled after a restart.
+            return;
+        }
+
+        // Judge the item as it is now: it may be gone, or its show may have merged meanwhile.
+        if (libraryManager.GetItemById(episode.Id) is not Episode settled || !IsComplete(settled))
+        {
+            return;
+        }
+
         using IServiceScope scope = scopeFactory.CreateScope();
 
         var cursorService = scope.ServiceProvider.GetRequiredService<ICursorService>();
-        await cursorService.OnItemAdded(episode);
+        await cursorService.OnItemAdded(settled);
     }
 
     private void PrunePendingEpisodes()
@@ -291,6 +315,7 @@ public class EventListener(
 
     public Task StopAsync(CancellationToken cancellationToken)
     {
+        stopping.Cancel();
         sessionManager.PlaybackStart -= PlaybackStarted;
         sessionManager.PlaybackProgress -= PlaybackProgress;
         sessionManager.PlaybackStopped -= PlaybackStopped;

@@ -174,6 +174,13 @@ public sealed class SeriesCursorPlaybackHandler(
                 return;
             }
 
+            // Watched state follows an episode's copies, so an episode the user has already
+            // watched is a copy or a re-import, not something new to come back for.
+            if (userDataManager.GetUserData(user, episode)?.Played ?? false)
+            {
+                return;
+            }
+
             // Earlier episodes only: when several episodes arrive together, each one sees the
             // others as unwatched, so "every other episode" would never hold. The earliest new
             // episode passes and opens the cursor; the rest find it already there.
