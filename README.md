@@ -2,7 +2,25 @@
 
 ## A Jellyfin Plugin
 
-Continue Watching updates Jellyfin's default resume list to work like you expect it to.
+A Jellyfin plugin that replaces the Continue Watching (resume) row with one that behaves the way
+you expect:
+
+- One entry per series, which moves on to the next unwatched episode.
+- **Remove from Continue Watching** takes an item off the row without touching its watch progress
+  or played state.
+- Marking an episode or movie played or unplayed updates the row at once.
+- Play counts are accurate, and Jellyfin's redundant Next Up list can be hidden.
+
+The server builds the list, so the row works in every Jellyfin client (Jellyfin Web, the TV
+and mobile apps, Moonfin, Wholphin) without client patches.
+
+### Compared with similar plugins
+
+- **Continue Watching** (tim-vu) is the upstream plugin. This fork adds the changes listed below.
+- **Discontinue Watching** and **Dedupe Continue Watching** filter Jellyfin's built-in resume list.
+  This plugin replaces that list, so the two approaches compete for it. Use one of them, not both.
+- **Jellyfin Enhanced** is a large bundle of Jellyfin Web features. If you only want a better
+  Continue Watching row, this plugin does that one job.
 
 ## Credits
 
