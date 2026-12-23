@@ -26,8 +26,6 @@ public sealed class StartupTask(
     {
         cancellationToken.ThrowIfCancellationRequested();
 
-        // An installed but incompatible Home Screen Sections throws here. Contain it so the
-        // File Transformation registration below still runs and the menu button is injected.
         try
         {
             bool registered = sectionsClient.TryRegisterSection<ContinueWatchingSection>(
@@ -38,7 +36,6 @@ public sealed class StartupTask(
                     Limit = 1,
                 });
 
-            // Home Screen Sections is optional, so its absence doesn't warrant a warning.
             if (!registered)
             {
                 logger.LogInformation(

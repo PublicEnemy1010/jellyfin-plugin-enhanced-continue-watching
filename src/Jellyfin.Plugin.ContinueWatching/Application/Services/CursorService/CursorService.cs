@@ -40,8 +40,6 @@ public sealed class CursorService(
             return;
         }
 
-        // A re-imported or second copy of an episode is not a new episode: it must neither
-        // resurface a finished show nor leave a cursor on the item it replaced.
         if (item is Episode episode && await HandleReplacement(episode))
         {
             return;
@@ -92,8 +90,6 @@ public sealed class CursorService(
             return;
         }
 
-        // The other copy may already be in the library (a show split across disk and stream
-        // folders). If not, the replacement re-points the cursors when it is added.
         if (seriesService.FindOtherCopy(episode) is not { } otherCopyId)
         {
             return;
@@ -139,8 +135,6 @@ public sealed class CursorService(
         return isReplacement || seriesService.FindOtherCopy(episode) is not null;
     }
 
-    // When one folder's series item of a merged show leaves the library (its last episode
-    // moved to the other folder), keep the cursors on a series item that is still there.
     private async Task<bool> MoveToOtherSeriesItem(Series series)
     {
         Guid? target = seriesService.GetSeriesGroup(series.Id)
@@ -157,8 +151,6 @@ public sealed class CursorService(
             SeriesCursor? existing = await seriesCursorRepository.TryGet(cursor.UserId, targetId);
             if (existing is not null && existing.UpdatedAt >= cursor.UpdatedAt)
             {
-                // The user already has a newer entry for the show under the other item, so
-                // drop this one (a finished cursor is deleted on save).
                 cursor.FinishEpisode(null, cursor.UpdatedAt);
                 continue;
             }

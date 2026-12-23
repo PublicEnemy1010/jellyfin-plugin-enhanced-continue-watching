@@ -1,7 +1,6 @@
 (function () {
   function isVisible(el) { return !!(el.offsetWidth || el.offsetHeight || el.getClientRects().length); }
 
-  // ---------------------------------------------------------------------------
   // Why this file does what it does (verified against Jellyfin Web 12.1.0)
   //
   // The home page's Continue Watching row is NOT rendered from a live request. The
@@ -18,11 +17,6 @@
   //      "Items"], which does NOT prefix-match "ResumeItems". So nothing ever
   //      invalidates this row. Because the cache is restored from IndexedDB, even a full
   //      page reload keeps serving the stale row until the 60s window elapses.
-  //
-  // That is the "the section doesn't update, or updates only after ~30s of refreshing"
-  // behaviour. The fix is to reach the QueryClient, keep this one key always-stale, and
-  // explicitly refresh the row whenever watched state changes.
-  // ---------------------------------------------------------------------------
 
   var RESUME_KEY_SEGMENT = 'ResumeItems';
   var queryClient = null;
@@ -82,9 +76,6 @@
     return null;
   }
 
-  // Pin this one key to staleTime 0. Every other query keeps Jellyfin's own caching, so
-  // this does not increase load anywhere else -- it only stops the Continue Watching row
-  // from rendering a cached (or IndexedDB-restored) list after the cursor has moved.
   function applyQueryDefaults(client) {
     if (queryDefaultsApplied) return;
     var userId = currentUserId();
@@ -107,10 +98,7 @@
       // refetchType 'none' is deliberate: never ask React Query to refetch this itself. The
       // row has no observers (the home screen pulls it with fetchQuery rather than
       // subscribing) and a rehydrated query has no queryFn, so a forced refetch would throw.
-      // Marking it stale is all that is needed -- refreshItems() below does the real fetch
-      // through the section's own fetchData, which does supply a queryFn.
       client.invalidateQueries({ queryKey: ['User', userId, RESUME_KEY_SEGMENT], refetchType: 'none' });
-      // Belt and braces for the Home Screen Sections layout, which wraps the same data.
       client.invalidateQueries({ queryKey: ['SuggestionSectionWithItems'], refetchType: 'none' });
     } catch (err) {
       console.warn('[ContinueWatching] failed to invalidate resume queries', err);
@@ -132,8 +120,7 @@
   }
 
   // Jellyfin attaches refreshItems() to each home section's .itemsContainer; calling it
-  // re-runs that section's fetchData and rebuilds its cards in place. Combined with the
-  // invalidation above it re-renders the row without a page reload.
+  // re-runs that section's fetchData and rebuilds its cards in place.
   function continueWatchingContainers() {
     var containers = [];
     var scroller = getContinueWatchingScroller();
@@ -150,11 +137,7 @@
   }
 
   // refreshItems() always rebuilds the row's HTML, so every card image lazy-loads again --
-  // a visible flash even when the list is identical. One mark-played triggers several
-  // refreshes (Jellyfin's own, one per UserDataChanged echo, ours and its follow-up), and
-  // most return the list already on screen, so the row flashed three or four times.
-  // Wrap this container's refreshItems: fetch through the section's own fetchData, and only
-  // hand the result to Jellyfin's renderer when the cards or their progress differ.
+  // a visible flash even when the list is identical.
   function renderedSignature(container) {
     var cards = container.querySelectorAll('.card[data-id]');
     var parts = [];
@@ -197,7 +180,6 @@
           container.needsRefresh = false;
           return;
         }
-        // Render the data we already have rather than fetching it a second time.
         container.fetchData = function () { return Promise.resolve(result); };
         try {
           return originalRefresh.call(container);
@@ -208,8 +190,6 @@
     }
 
     container.refreshItems = function () {
-      // Collapse overlapping refreshes into one follow-up run so the last one still sees
-      // the newest data.
       if (inFlight) {
         again = true;
         return inFlight;
@@ -255,9 +235,6 @@
 
   function scheduleRefresh() {
     if (refreshTimer) clearTimeout(refreshTimer);
-    // Coalesce the burst of events a single mark-played produces, then refresh once more a
-    // little later: watched-state changes that arrive over the WebSocket are applied by a
-    // fire-and-forget server-side handler, which can land just after the first refresh.
     refreshTimer = setTimeout(function () {
       refreshTimer = null;
       refreshContinueWatching();
@@ -265,7 +242,7 @@
     }, 150);
   }
 
-  // Acquire the client as soon as React has mounted. Polling (rather than a one-shot read)
+  // Polling (rather than a one-shot read)
   // is required because this script runs before the deferred app bundle executes.
   var clientPollAttempts = 0;
   var clientPollTimer = setInterval(function () {
@@ -281,9 +258,6 @@
     if (clientPollAttempts > 200) clearInterval(clientPollTimer);
   }, 100);
 
-  // Watched state can also change from another device or another Jellyfin client. The
-  // server announces those over the WebSocket, so refresh on them too instead of only on
-  // this page's own button clicks.
   if (!window.__continueWatchingSocketHook && typeof window.WebSocket === 'function') {
     window.__continueWatchingSocketHook = true;
     try {
@@ -296,7 +270,7 @@
               if (typeof event.data !== 'string' || event.data.indexOf('UserDataChanged') < 0) return;
               var message = JSON.parse(event.data);
               if (message && message.MessageType === 'UserDataChanged') scheduleRefresh();
-            } catch (err) { /* not a message we care about */ }
+            } catch (err) { }
           });
         }
       };
@@ -319,15 +293,9 @@
 
   async function notifyWhenPlayed(itemId, userId) {
     try {
-      // Do not advance the plugin cursor unless Jellyfin's own endpoint really persisted the
-      // watched state. A few short retries cover the normal request/render ordering.
       for (var attempt = 0; attempt < 20; attempt++) {
         var item = await window.ApiClient.getItem(userId, itemId);
         if (item && item.UserData && item.UserData.Played) {
-          // The first call to this endpoint after a period of idleness has been seen to fail
-          // intermittently; an immediate retry has been reliable. The endpoint awaits the
-          // cursor update before returning 204, so a success here is a genuine guarantee that
-          // a subsequent read returns the advanced cursor.
           for (var postAttempt = 0; postAttempt < 4; postAttempt++) {
             var postResult = null;
             try {
@@ -350,9 +318,6 @@
     } catch (err) {
       console.error('[ContinueWatching] failed to advance watched item', err);
     } finally {
-      // Always refresh, even when the notification failed. The resume endpoint reconciles
-      // played cursors as it reads, so the refetch still returns the correct episode -- and
-      // without this the row would sit on cached data for the full staleTime window.
       scheduleRefresh();
     }
   }
@@ -364,8 +329,6 @@
     return id ? id.replace(/-/g, '').toLowerCase() : null;
   }
 
-  // Resolves to the id of the row entry this item belongs to (the episode for a series or
-  // season), or null when the item is not in Continue Watching.
   function findResumeEntry(itemId, userId) {
     return window.ApiClient.getJSON(window.ApiClient.getUrl('UserItems/Resume', { userId: userId, enableImages: false }))
       .then(function (result) {
@@ -395,7 +358,6 @@
         var itemId = playStateCard.getAttribute('data-id') || playStateButton.getAttribute('data-id');
         if (itemId) {
           if (wasPlayed) {
-            // Marking unplayed moves the cursor back; the row needs the same refresh.
             scheduleRefresh();
           } else {
             notifyWhenPlayed(itemId, window.ApiClient.getCurrentUserId());
@@ -404,10 +366,8 @@
       }
     }
 
-    // Details page "..." menu. Themes such as NetFin hide the home cards' overlay buttons, so
-    // this is the one entry point that survives a restyled home screen. The page shows a
-    // movie, series, season or episode, but only one display item per title is in the row, so
-    // look the row up and resolve the page's id to that entry before offering the button.
+    // Themes such as NetFin hide the home cards' overlay buttons, so
+    // this is the one entry point that survives a restyled home screen.
     var moreButton = e.target.closest('.btnMoreCommands');
     if (moreButton && window.ApiClient) {
       var detailId = detailPageItemId();
@@ -455,8 +415,6 @@
   });
   observer.observe(document.body, { childList: true, subtree: true });
 
-  // The details page resolves its row entry over the network, which can finish after the
-  // sheet has opened; add the button once it does, as long as the sheet is still showing.
   function injectButton(sheet, ctx) {
     ctx.ready.then(function (itemId) {
       if (itemId && sheet.isConnected) appendRemoveButton(sheet, ctx, itemId);
@@ -485,8 +443,6 @@
         type: 'POST',
         url: window.ApiClient.getUrl('ContinueWatching/' + itemId + '/remove', { userId: ctx.userId })
       }).then(function (response) {
-        // ajax resolves for 4xx/5xx too, so check the status before claiming success --
-        // otherwise the card vanishes from the DOM and silently returns on the next load.
         if (!succeeded(response)) {
           reportFailure(response);
           return;

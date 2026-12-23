@@ -23,15 +23,11 @@ public class EventListener(
     IServiceScopeFactory scopeFactory,
     ILogger<EventListener> logger) : IHostedService
 {
-    // How long an episode added without a series id is remembered while waiting for the
-    // metadata refresh that fills it in. The refresh normally follows within seconds.
     private static readonly TimeSpan PendingEpisodeLifetime = TimeSpan.FromHours(6);
 
-    // Episodes whose ItemAdded arrived before Jellyfin linked them to a series, keyed by
-    // id with the time they were added.
     private readonly ConcurrentDictionary<Guid, DateTime> pendingEpisodes = new();
 
-    // How long a new episode waits before it is judged. A show's new library folder (say its
+    // A show's new library folder (say its
     // first stream copies) gets its own series item, which joins the show only after its own
     // metadata refresh; during a big import that lags the episodes by many minutes, and until
     // then a second copy of an episode looks like a new one.
@@ -61,8 +57,6 @@ public class EventListener(
             {
                 using IServiceScope scope = scopeFactory.CreateScope();
 
-                // Playback start is the only thing that raises a play count. Jellyfin's own
-                // +1 on completion is undone in UserDataSaved so one viewing counts once.
                 scope.ServiceProvider.GetRequiredService<IPlayCountService>()
                     .RecordPlaybackStart(user, args.Item);
 
@@ -81,10 +75,6 @@ public class EventListener(
     {
         try
         {
-            // Jellyfin publishes progress events with no position -- a session that is paused
-            // before the first tick, or a client that reports state without a timestamp. There
-            // is no cursor to advance without one, and dereferencing the null used to kill the
-            // whole server from this async-void callback.
             if (args.PlaybackPositionTicks is not { } positionTicks)
             {
                 return;
@@ -102,7 +92,6 @@ public class EventListener(
         }
         catch (Exception exception)
         {
-            // Exceptions escaping an async-void event callback terminate Jellyfin.
             logger.LogError(exception, "Failed to process playback progress for item {ItemId}", args.Item?.Id);
         }
     }
@@ -122,8 +111,6 @@ public class EventListener(
             }
             else
             {
-                // Stopped short with no reported position: nothing to record, and the cursor
-                // is already where the last progress event left it.
                 return;
             }
 
@@ -138,7 +125,6 @@ public class EventListener(
         }
         catch (Exception exception)
         {
-            // Exceptions escaping an async-void event callback terminate Jellyfin.
             logger.LogError(exception, "Failed to process playback stop for item {ItemId}", args.Item?.Id);
         }
     }
@@ -155,7 +141,6 @@ public class EventListener(
         }
         catch (Exception exception)
         {
-            // Exceptions escaping an async-void event callback terminate Jellyfin.
             logger.LogError(exception, "Failed to process removed library item {ItemId}", args.Item?.Id);
         }
     }
@@ -164,8 +149,6 @@ public class EventListener(
     {
         try
         {
-            // Cheap filter before fanning out to every user below -- library scans add lots
-            // of non-episode items (movies, songs, images, ...) that this can never apply to.
             if (args.Item is not Episode episode)
             {
                 return;
@@ -190,7 +173,6 @@ public class EventListener(
         }
         catch (Exception exception)
         {
-            // Exceptions escaping an async-void event callback terminate Jellyfin.
             logger.LogError(exception, "Failed to process added library item {ItemId}", args.Item.Id);
         }
     }
@@ -199,8 +181,6 @@ public class EventListener(
     {
         try
         {
-            // Every library update lands here, so keep the common path to a type check and
-            // one dictionary lookup.
             if (args.Item is not Episode episode
                 || !IsComplete(episode)
                 || !pendingEpisodes.TryRemove(episode.Id, out _))
@@ -212,7 +192,6 @@ public class EventListener(
         }
         catch (Exception exception)
         {
-            // Exceptions escaping an async-void event callback terminate Jellyfin.
             logger.LogError(exception, "Failed to process updated library item {ItemId}", args.Item?.Id);
         }
     }
@@ -230,11 +209,9 @@ public class EventListener(
         }
         catch (OperationCanceledException)
         {
-            // Shutting down; like a parked episode, it is not handled after a restart.
             return;
         }
 
-        // Judge the item as it is now: it may be gone, or its show may have merged meanwhile.
         if (libraryManager.GetItemById(episode.Id) is not Episode settled || !IsComplete(settled))
         {
             return;
@@ -268,8 +245,6 @@ public class EventListener(
     {
         try
         {
-            // Our own play-count write re-enters here. It is not a user action, and treating it
-            // as one would advance a series cursor a second time.
             if (LedgerWrite.IsInProgress)
             {
                 return;
@@ -287,11 +262,6 @@ public class EventListener(
                     .Reconcile(user, args.Item, args.UserData, args.SaveReason);
             }
 
-            // Jellyfin 12 does not consistently label POST /PlayedItems saves as TogglePlayed.
-            // A resulting Played=true state is safe to process for every save reason: playback
-            // completion is idempotent with the session event, while manual checkmark saves can
-            // no longer be missed. Keep Played=false restricted to TogglePlayed so ordinary
-            // playback-progress saves cannot be mistaken for an explicit manual unwatch.
             if (args.SaveReason != UserDataSaveReason.TogglePlayed && !args.UserData.Played)
             {
                 return;
@@ -308,7 +278,6 @@ public class EventListener(
         }
         catch (Exception exception)
         {
-            // Exceptions escaping an async-void event callback terminate Jellyfin.
             logger.LogError(exception, "Failed to process user data save for item {ItemId}", args.Item?.Id);
         }
     }

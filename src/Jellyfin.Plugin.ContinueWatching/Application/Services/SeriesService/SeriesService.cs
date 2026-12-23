@@ -27,7 +27,6 @@ public sealed class SeriesService(ILibraryManager libraryManager, IUserDataManag
             return Task.FromResult<Guid?>(null);
         }
 
-        // The other copy of the episode just finished is not "next".
         string currentKey = EpisodeKey(episodes[index]);
         HashSet<string> watched = WatchedKeys(user, episodes);
 
@@ -66,23 +65,17 @@ public sealed class SeriesService(ILibraryManager libraryManager, IUserDataManag
             return Task.FromResult(false);
         }
 
-        // Another copy of the same episode already listed means this is a re-import or the
-        // other folder's copy, not a new episode.
         string currentKey = EpisodeKey(episodes[index]);
         if (episodes.Any(e => e.Id != episodeId && EpisodeKey(e) == currentKey))
         {
             return Task.FromResult(false);
         }
 
-        // Specials are often skipped, so an unwatched one shouldn't keep a finished show
-        // from coming back.
         var earlierEpisodes = episodes
             .Take(index)
             .Where(e => e.ParentIndexNumber != 0 && EpisodeKey(e) != currentKey)
             .ToList();
 
-        // Nothing earlier means a brand new show, which shouldn't jump into Continue Watching
-        // just because its first episode was added to the library.
         if (earlierEpisodes.Count == 0)
         {
             return Task.FromResult(false);

@@ -88,10 +88,6 @@ public sealed class CursorStore : IHostedService, IDisposable
         }
     }
 
-    /// <summary>
-    /// Deletes every cursor last updated before <paramref name="cutoff"/>.
-    /// </summary>
-    /// <returns>The number of cursors deleted.</returns>
     public int DeleteUpdatedBefore(DateTimeOffset cutoff)
     {
         _lock.EnterWriteLock();
@@ -141,13 +137,12 @@ public sealed class CursorStore : IHostedService, IDisposable
             }
             catch (OperationCanceledException)
             {
-                // Expected during host shutdown.
             }
         }
 
         // Deliberately not the host's token: a slow plugin elsewhere can exhaust the shutdown
         // timeout before this runs, and a cancelled final flush loses everything since the last
-        // periodic one. Writing one small local file is worth finishing.
+        // periodic one.
         await Flush(CancellationToken.None, force: true).ConfigureAwait(false);
     }
 

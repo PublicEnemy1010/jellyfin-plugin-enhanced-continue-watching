@@ -28,10 +28,6 @@ public sealed class SeriesCursorPlaybackHandler(
             return;
         }
 
-        // Episodes can be raised through ILibraryManager.ItemAdded before Jellyfin has
-        // associated them with a series (notably while creating "Season Unknown").
-        // LibraryManager.GetItemById rejects Guid.Empty, so defer handling until a later
-        // event rather than allowing an incomplete library item to crash the server.
         if (episode.SeriesId == Guid.Empty)
         {
             logger.LogWarning(
@@ -105,15 +101,12 @@ public sealed class SeriesCursorPlaybackHandler(
 
         if (@event is ItemMarkedPlayedEvent)
         {
-            // If Continue Watching already points at a different episode of this series,
-            // marking some other episode played manually shouldn't move the cursor there.
             SeriesCursor? existingCursor = await FindCursor(user, episode);
             if (existingCursor is not null && existingCursor.EpisodeId != episode.Id)
             {
                 return;
             }
 
-            // No cursor means the episode is not currently displayed in Continue Watching.
             if (existingCursor is null)
             {
                 return;
@@ -124,8 +117,6 @@ public sealed class SeriesCursorPlaybackHandler(
                 episode.SeriesId,
                 episode.Id);
 
-            // Manual watched-state changes are explicit user intent: advance to the next
-            // unwatched episode, or drop the cursor when there is none.
             existingCursor.FinishEpisode(nextEpisodeId, now);
             await cursorRepository.SaveChanges();
             return;
@@ -142,9 +133,6 @@ public sealed class SeriesCursorPlaybackHandler(
                 return;
             }
 
-            // Some other, not-currently-tracked episode was marked unwatched (there may be no
-            // cursor at all, e.g. the series had been fully watched and removed from Continue
-            // Watching). Jump back to whichever episode is now the earliest unwatched one.
             Guid? firstUnwatchedEpisodeId = await seriesService.GetFirstUnwatchedEpisodeId(user, episode.SeriesId);
             if (firstUnwatchedEpisodeId is null)
             {
@@ -170,20 +158,14 @@ public sealed class SeriesCursorPlaybackHandler(
             SeriesCursor? cursor = await FindCursor(user, episode);
             if (cursor is not null)
             {
-                // Continue Watching is already showing this series somewhere; leave it alone.
                 return;
             }
 
-            // Watched state follows an episode's copies, so an episode the user has already
-            // watched is a copy or a re-import, not something new to come back for.
             if (userDataManager.GetUserData(user, episode)?.Played ?? false)
             {
                 return;
             }
 
-            // Earlier episodes only: when several episodes arrive together, each one sees the
-            // others as unwatched, so "every other episode" would never hold. The earliest new
-            // episode passes and opens the cursor; the rest find it already there.
             bool allEarlierEpisodesWatched = await seriesService.AreAllEarlierEpisodesWatched(
                 user,
                 episode.SeriesId,
@@ -217,9 +199,6 @@ public sealed class SeriesCursorPlaybackHandler(
         userDataManager.SaveUserData(user, item, data, UserDataSaveReason.PlaybackStart, CancellationToken.None);
     }
 
-    // A show split across library folders has one series item per folder, and the user's
-    // cursor may be keyed by any of them: an episode from the other folder must find it rather
-    // than open a second entry for the same show.
     private async Task<SeriesCursor?> FindCursor(User user, Episode episode)
     {
         foreach (Guid seriesId in seriesService.GetSeriesGroup(episode.SeriesId))

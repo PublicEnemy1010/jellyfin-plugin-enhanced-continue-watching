@@ -42,7 +42,6 @@ public static class ContinueWatchingMenuTransformation
         return contents.Insert(bodyIndex, script);
     }
 
-    // Kept in continueWatchingMenu.js (an embedded resource) so it can be edited as JavaScript.
     private static readonly string? InjectedScript = LoadInjectedScript();
 
     private static string? LoadInjectedScript()

@@ -15,12 +15,6 @@ public abstract class Cursor
 
     public bool Finished { get; private set; }
 
-    /// <summary>
-    /// Gets a value indicating whether this instance holds changes that are not in the cursor
-    /// store yet. Repositories persist only dirty cursors: a scope that merely *reads* a cursor
-    /// must not write its snapshot back, or it would silently revert an update another request
-    /// or playback-event handler made in the meantime.
-    /// </summary>
     public bool Dirty { get; private set; }
 
     protected Cursor(
@@ -52,18 +46,11 @@ public abstract class Cursor
         Dirty = true;
     }
 
-    /// <summary>
-    /// Records a change that must not move the entry in Continue Watching, so
-    /// <see cref="UpdatedAt"/> is left alone.
-    /// </summary>
     protected void MarkChanged(long positionTicks)
     {
         PositionTicks = positionTicks;
         Dirty = true;
     }
 
-    /// <summary>
-    /// Called by a repository once this cursor's current state has reached the store.
-    /// </summary>
     internal void MarkPersisted() => Dirty = false;
 }

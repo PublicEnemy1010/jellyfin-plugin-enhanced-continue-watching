@@ -133,13 +133,6 @@ public sealed class ContinueWatchingController(
     public Task<IActionResult> RemoveItemViaPostAsync([FromRoute, Required] Guid itemId, [FromQuery] Guid? userId)
         => RemoveItemInternalAsync(itemId, userId);
 
-    // Jellyfin does not reliably publish UserDataSaved after its web client's PlayedItems
-    // request. The injected home-page integration calls this only after it has independently
-    // confirmed the persisted Played state, giving the cursor an explicit, authenticated
-    // notification without replacing Jellyfin's own watched-state API. Jellyfin can leave the
-    // old resume position in UserItemData when marking an in-progress item played, so normalize
-    // that position here as well; otherwise library cards can continue to render (for example)
-    // "50% played" after the Continue Watching cursor has already advanced.
     [HttpPost("ContinueWatching/{itemId}/played")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
@@ -152,8 +145,6 @@ public sealed class ContinueWatchingController(
         var user = userManager.GetUserById(requestUserId);
         var item = libraryManager.GetItemById(itemId);
 
-        // Same 404 for a hidden item as for a missing one, so the endpoint can't be used to
-        // probe for items outside the user's libraries or parental rating.
         if (user is null || item is null || !item.IsVisible(user))
         {
             return NotFound();

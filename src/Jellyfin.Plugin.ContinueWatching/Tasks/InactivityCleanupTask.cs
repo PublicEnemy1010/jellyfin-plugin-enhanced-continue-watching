@@ -8,11 +8,6 @@ using Microsoft.Extensions.Logging;
 
 namespace Jellyfin.Plugin.ContinueWatching.Tasks;
 
-/// <summary>
-/// Drops Continue Watching entries nobody has touched in <see cref="InactivityThreshold"/>.
-/// Deleting the cursor is the same thing "Remove from Continue Watching" does: playing the
-/// title again brings it back, and a fully watched series still resurfaces on a new episode.
-/// </summary>
 public sealed class InactivityCleanupTask(
     CursorStore cursorStore,
     ILogger<InactivityCleanupTask> logger) : IScheduledTask

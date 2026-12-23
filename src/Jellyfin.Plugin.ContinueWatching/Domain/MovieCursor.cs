@@ -14,7 +14,6 @@ public sealed class MovieCursor : Cursor
     {
     }
 
-    // A freshly created cursor is not in the store yet, so it always needs persisting.
     public static MovieCursor Create(Guid userId, Guid movieId, long positionTicks, DateTimeOffset at) =>
         new(userId, movieId, positionTicks, at, at, dirty: true);
 

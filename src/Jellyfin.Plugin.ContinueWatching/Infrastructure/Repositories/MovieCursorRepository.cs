@@ -43,10 +43,6 @@ public sealed class MovieCursorRepository(CursorStore cursorStore) : IMovieCurso
     {
         foreach (var (key, cursor) in _trackedCursors)
         {
-            // Only cursors this scope actually changed may be written back. Playback events and
-            // Continue Watching reads run concurrently in separate scopes over the same store,
-            // so persisting an untouched snapshot here would revert whichever update landed
-            // while this scope was working -- the stale-card bug that reload could not fix.
             if (!cursor.Dirty)
             {
                 continue;

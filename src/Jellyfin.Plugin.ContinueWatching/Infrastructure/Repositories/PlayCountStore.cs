@@ -10,20 +10,6 @@ using Microsoft.Extensions.Logging;
 
 namespace Jellyfin.Plugin.ContinueWatching.Infrastructure.Repositories;
 
-/// <summary>
-/// The authoritative play-count ledger.
-/// <para>
-/// Jellyfin's own <c>UserItemData.PlayCount</c> cannot be trusted to accumulate: marking an item
-/// unwatched zeroes it (and nulls <c>LastPlayedDate</c>), and marking an item watched is
-/// idempotent, so it never climbs past 1 from the UI. This store keeps the real count per
-/// (user, item) and <see cref="Services.PlayCountService.PlayCountService"/> writes it back over
-/// whatever Jellyfin persisted.
-/// </para>
-/// <para>
-/// Persistence mirrors <see cref="CursorStore"/>: in-memory, flushed to disk every 30s and on a
-/// graceful shutdown, written via a temp file and an atomic rename.
-/// </para>
-/// </summary>
 public sealed class PlayCountStore : IHostedService, IDisposable
 {
     private static readonly TimeSpan FlushInterval = TimeSpan.FromSeconds(30);
@@ -66,11 +52,6 @@ public sealed class PlayCountStore : IHostedService, IDisposable
         }
     }
 
-    /// <summary>
-    /// Raises the stored count to <paramref name="count"/> and returns the value now held.
-    /// The ledger is a high-water mark, so a lower value is ignored -- that is what makes a
-    /// count survive an unwatch. Use <see cref="Set"/> when the caller is authoritative.
-    /// </summary>
     public int RaiseTo(PlayCountKey key, int count, DateTimeOffset? lastCountedUtc)
     {
         _lock.EnterWriteLock();
@@ -82,8 +63,6 @@ public sealed class PlayCountStore : IHostedService, IDisposable
                 return existing.Count;
             }
 
-            // An item nobody has played has nothing to protect; storing a zero would only
-            // grow the ledger with entries that can never change an outcome.
             if (existing is null && count <= 0)
             {
                 return 0;
@@ -117,10 +96,6 @@ public sealed class PlayCountStore : IHostedService, IDisposable
         }
     }
 
-    /// <summary>
-    /// Adds one to the stored count unless the previous increment landed inside
-    /// <paramref name="dedupeWindow"/>. Returns the count now held, and whether it moved.
-    /// </summary>
     public (int Count, bool Incremented) Increment(
         PlayCountKey key,
         DateTimeOffset now,
@@ -169,13 +144,12 @@ public sealed class PlayCountStore : IHostedService, IDisposable
             }
             catch (OperationCanceledException)
             {
-                // Expected during host shutdown.
             }
         }
 
         // Deliberately not the host's token: a slow plugin elsewhere can exhaust the shutdown
         // timeout before this runs, and a cancelled final flush loses everything since the last
-        // periodic one. Writing one small local file is worth finishing.
+        // periodic one.
         await Flush(CancellationToken.None, force: true).ConfigureAwait(false);
     }
 

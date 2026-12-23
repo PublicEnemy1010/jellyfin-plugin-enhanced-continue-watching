@@ -36,7 +36,6 @@ public sealed class ContinueWatchingSection(
 {
 
     // Home Screen Sections calls this synchronously through reflection, so it has to block.
-    // GetAwaiter().GetResult() rethrows the original exception rather than an AggregateException.
     public QueryResult<BaseItemDto> GetResults(SectionRequest request)
     {
         return GetItemsAsync(
@@ -215,10 +214,6 @@ public sealed class ContinueWatchingSection(
             BaseItem? displayItem = libraryManager.GetItemById(displayItemId);
             if (displayItem is null && cursor is SeriesCursor && !replacementTracker.IsAwaitingReplacement(displayItemId))
             {
-                // The episode left the library and no replacement was linked (a restart between
-                // removal and re-import, or a swap before this was handled), so the entry would
-                // stay invisible for good. Show where the series stands instead, in the same
-                // place in the row.
                 seriesChanged |= await RepairLostEpisode(user, cursor.ItemId);
                 continue;
             }
@@ -289,7 +284,6 @@ public sealed class ContinueWatchingSection(
         }
         else
         {
-            // Everything is watched: the entry is done.
             trackedCursor.FinishEpisode(null, trackedCursor.UpdatedAt);
         }
 

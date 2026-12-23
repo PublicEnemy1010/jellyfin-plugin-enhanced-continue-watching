@@ -12,7 +12,7 @@ using MediaBrowser.Model.Entities;
 namespace Jellyfin.Plugin.ContinueWatching.Application.Services.CursorService;
 
 /// <summary>
-/// Handles movies and home videos. Jellyfin resolves items inside a "Home Videos" library
+/// Jellyfin resolves items inside a "Home Videos" library
 /// as plain <see cref="Video"/> instances rather than <see cref="Movie"/>, so both are matched here
 /// and tracked/removed the same way.
 /// </summary>
@@ -81,9 +81,6 @@ public sealed class MovieCursorPlaybackHandler(
                 return;
             }
 
-            // A manual watched-state change is explicit user intent. Remove the cursor
-            // immediately so a stale progress value cannot be rendered after Jellyfin has
-            // already saved Played/PlayCount for the item.
             cursor.Finish();
             await cursorRepository.SaveChanges();
             return;

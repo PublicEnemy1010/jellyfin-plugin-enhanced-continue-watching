@@ -1,7 +1,7 @@
 ---
 name: "Enhanced Continue Watching"
 guid: "7dac1912-44c9-485a-a7bd-df8abc1bc9d3"
-version: "2.2.1.0"
+version: "2.2.2.0"
 targetAbi: "12.0.0.0"
 framework: "net10.0"
 overview: "Continue Watching updates Jellyfin's default resume list to work like you expect it to"
@@ -15,6 +15,6 @@ artifacts:
 - "Jellyfin.Plugin.ContinueWatching.dll"
 - "Jellyfin.Plugin.HomeScreenSections.Client.dll"
 changelog: >
-  A finished show no longer comes back to Continue Watching when a second copy of an episode arrives
-  late during a big import, and never on an episode you have already watched. To make that possible,
-  a newly added episode is judged 30 minutes after it arrives, so it can take that long to appear.
+  Marking something watched by hand no longer adds a play to an item that already has a play count.
+  Before, unmarking and marking it again could add a play each time, and stopping partway and then
+  marking it watched later counted one viewing twice. Counts that are already too high stay as they are.
